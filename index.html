@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gim Edukasi: Tebak Panca Indera</title>
+  
+  <!-- Memuat Tailwind CSS untuk desain yang rapi dan responsif -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Memuat Tone.js untuk membuat efek suara tanpa file eksternal -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap');
+    
+    body {
+      font-family: 'Nunito', sans-serif;
+      touch-action: manipulation; /* Mencegah zoom saat di-tap dua kali di HP */
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Animasi CSS Kustom */
+    .bounce-in { animation: bounceIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+    .pop { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    
+    @keyframes bounceIn {
+      0% { transform: scale(0.3); opacity: 0; }
+      50% { transform: scale(1.05); }
+      70% { transform: scale(0.9); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-2px, 0, 0); }
+      20%, 80% { transform: translate3d(4px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+      40%, 60% { transform: translate3d(6px, 0, 0); }
+    }
+    
+    @keyframes pop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    /* Styling Tombol 3D */
+    .btn-3d {
+      box-shadow: 0 6px 0px 0px #cbd5e1; /* slate-300 */
+      transition: all 0.15s ease;
+    }
+    .btn-3d:active, .active-sim {
+      transform: translateY(6px);
+      box-shadow: 0 0px 0px 0px #cbd5e1 !important;
+    }
+    
+    /* Warna tombol saat benar/salah */
+    .btn-correct {
+      border-color: #22c55e !important; /* green-500 */
+      background-color: #dcfce7 !important; /* green-100 */
+      box-shadow: 0 6px 0px 0px #16a34a !important; /* green-600 */
+    }
+    .btn-wrong {
+      border-color: #ef4444 !important; /* red-500 */
+      background-color: #fee2e2 !important; /* red-100 */
+      box-shadow: 0 6px 0px 0px #dc2626 !important; /* red-600 */
+    }
+
+    /* Styling Canvas untuk Confetti */
+    #confetti-canvas {
+      pointer-events: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 50;
+    }
+    
+    /* Background Pola Titik-titik (Tidak lagi digunakan karena diganti gambar) */
+    .bg-dots {
+      /* background-image: radial-gradient(rgba(255,255,255,0.3) 2px, transparent 2px);
+      background-size: 30px 30px; */
+    }
+
+    /* Kelas untuk background gambar kustom */
+    .custom-bg {
+      background-image: url('https://i.imgur.com/Uk7G7HJ.jpeg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+  </style>
+</head>
+
+<body class="custom-bg min-h-screen flex items-center justify-center p-4 overflow-hidden relative selection:bg-pink-300">
+  
+  <!-- Overlay gelap agar konten gim tetap terbaca di atas background gambar -->
+  <div class="absolute inset-0 bg-black/40 pointer-events-none z-0"></div>
+
+  <!-- Latar belakang pola (Dinonaktifkan) -->
+  <!-- <div class="absolute inset-0 bg-dots pointer-events-none"></div> -->
+
+  <!-- Canvas untuk efek ledakan kertas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Wadah utama aplikasi -->
+  <div id="app" class="bg-white/95 backdrop-blur-md rounded-[2.5rem] shadow-2xl p-6 md:p-8 w-full max-w-lg relative z-10 border-4 border-white min-h-[550px] flex flex-col justify-center">
+    <!-- Konten akan dimuat oleh JavaScript -->
+  </div>
+
+  <!-- Audio Latar (BGM) -->
+  <audio id="bg-music" loop>
+    <source src="https://raw.githubusercontent.com/risnawatiade151-cpu/musik-gim/main/Morning_at_the_Kingdom_Gates.mp3" type="audio/mpeg">
+  </audio>
+
+  <!-- Tombol Kontrol BGM (Disembunyikan di awal) -->
+  <button id="bgm-toggle" class="absolute top-4 right-4 z-50 bg-white/90 backdrop-blur p-3 rounded-full shadow-lg border-4 border-slate-200 text-2xl hover:bg-slate-100 transition-all cursor-pointer" style="display: none;" onclick="toggleBGM()">
+    🔊
+  </button>
+
+<script>
+  // Data Panca Indera
+  const senses = [
+    { id: 'mata', emoji: '👀', name: 'Mata', action: 'Melihat' },
+    { id: 'hidung', emoji: '👃', name: 'Hidung', action: 'Mencium' },
+    { id: 'telinga', emoji: '👂', name: 'Telinga', action: 'Mendengar' },
+    { id: 'lidah', emoji: '👅', name: 'Lidah', action: 'Mengecap' },
+    { id: 'kulit', emoji: '✋', name: 'Kulit', action: 'Meraba' }
+  ];
+
+  // Bank Soal
+  const allQuestions = [
+    { name: "Es Krim yang manis", emoji: "🍦", answer: "lidah" },
+    { name: "Pelangi di langit", emoji: "🌈", answer: "mata" },
+    { name: "Burung berkicau", emoji: "🐦", answer: "telinga" },
+    { name: "Bunga yang harum", emoji: "🌹", answer: "hidung" },
+    { name: "Bulu kucing lembut", emoji: "🐈", answer: "kulit" },
+    { name: "Cabai yang pedas", emoji: "🌶️", answer: "lidah" },
+    { name: "Bau sampah", emoji: "🗑️", answer: "hidung" },
+    { name: "Buku bergambar", emoji: "📖", answer: "mata" },
+    { name: "Suara bel sekolah", emoji: "🔔", answer: "telinga" },
+    { name: "Es batu yang dingin", emoji: "🧊", answer: "kulit" },
+    { name: "Garam yang asin", emoji: "🧂", answer: "lidah" },
+    { name: "Suara guntur", emoji: "⚡", answer: "telinga" },
+    { name: "Wangi sabun mandi", emoji: "🧼", answer: "hidung" },
+    { name: "Bintang di malam hari", emoji: "⭐", answer: "mata" },
+    { name: "Duri kaktus tajam", emoji: "🌵", answer: "kulit" }
+  ];
+
+  // Variabel State (Kondisi Gim)
+  let questions = [];
+  let currentQuestionIndex = 0;
+  let score = 0;
+  let isAnswering = false; // Mencegah klik ganda
+
+  const bgMusic = document.getElementById('bg-music');
+  const bgmToggleBtn = document.getElementById('bgm-toggle');
+  let isMusicPlaying = false;
+
+  function toggleBGM() {
+    if (isMusicPlaying) {
+      bgMusic.pause();
+      bgmToggleBtn.innerText = '🔇';
+    } else {
+      bgMusic.play();
+      bgmToggleBtn.innerText = '🔊';
+    }
+    isMusicPlaying = !isMusicPlaying;
+  }
+
+  // Konfigurasi Audio (Tone.js)
+  let synth;
+  async function initAudio() {
+    if (!synth) {
+      await Tone.start();
+      // Menggunakan PolySynth agar bisa memainkan chord/beberapa nada sekaligus
+      synth = new Tone.PolySynth(Tone.Synth).toDestination();
+      synth.volume.value = -8; // Mengecilkan volume agar nyaman
+    }
+  }
+
+  function playCorrectSound() {
+    if(!synth) return;
+    const now = Tone.now();
+    synth.triggerAttackRelease("C5", "8n", now);
+    synth.triggerAttackRelease("E5", "8n", now + 0.1);
+    synth.triggerAttackRelease("G5", "8n", now + 0.2);
+    synth.triggerAttackRelease("C6", "4n", now + 0.3);
+  }
+
+  function playWrongSound() {
+    if(!synth) return;
+    const now = Tone.now();
+    synth.triggerAttackRelease("C3", "8n", now);
+    synth.triggerAttackRelease("G2", "4n", now + 0.15);
+  }
+
+  function playWinSound() {
+    if(!synth) return;
+    const now = Tone.now();
+    synth.triggerAttackRelease(["C5", "E5", "G5"], "4n", now);
+    synth.triggerAttackRelease(["F5", "A5", "C6"], "4n", now + 0.3);
+    synth.triggerAttackRelease(["G5", "B5", "D6"], "4n", now + 0.6);
+    synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "2n", now + 0.9);
+  }
+
+  // Konfigurasi Sistem Partikel Confetti
+  const canvas = document.getElementById('confetti-canvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  const confettiColors = ['#f43f5e', '#ec4899', '#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#eab308'];
+
+  // Confetti besar untuk layar akhir
+  function createBigConfetti() {
+    for (let i = 0; i < 150; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: -Math.random() * canvas.height - 100, // Mulai dari atas layar
+        r: Math.random() * 6 + 4,
+        dx: Math.random() * 2 - 1,
+        dy: Math.random() * 3 + 2,
+        color: confettiColors[Math.floor(Math.random() * confettiColors.length)],
+        tilt: Math.floor(Math.random() * 10) - 10,
+        tiltAngle: 0,
+        tiltAngleInc: (Math.random() * 0.07) + 0.05
+      });
+    }
+  }
+
+  // Confetti kecil yang meledak dari tengah (saat jawaban benar)
+  function createMiniConfetti() {
+    const container = document.getElementById('question-emoji');
+    let originX = canvas.width / 2;
+    let originY = canvas.height / 3;
+    
+    // Mencoba mengambil posisi emoji soal secara presisi
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      originX = rect.left + rect.width / 2;
+      originY = rect.top + rect.height / 2;
+    }
+
+    for (let i = 0; i < 40; i++) {
+      particles.push({
+        x: originX,
+        y: originY,
+        r: Math.random() * 5 + 3,
+        dx: Math.random() * 12 - 6,
+        dy: Math.random() * -12 - 2, // Meledak ke atas
+        color: confettiColors[Math.floor(Math.random() * confettiColors.length)],
+        tilt: Math.floor(Math.random() * 10) - 10,
+        tiltAngle: 0,
+        tiltAngleInc: (Math.random() * 0.07) + 0.05
+      });
+    }
+  }
+
+  // Loop Animasi Confetti
+  function animateConfetti() {
+    requestAnimationFrame(animateConfetti);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    particles.forEach((p, index) => {
+      p.tiltAngle += p.tiltAngleInc;
+      p.dy += 0.15; // Gravitasi
+      p.y += p.dy;
+      p.x += Math.sin(p.tiltAngle) * 2 + p.dx;
+      
+      ctx.beginPath();
+      ctx.lineWidth = p.r;
+      ctx.strokeStyle = p.color;
+      ctx.moveTo(p.x + p.tilt + p.r, p.y);
+      ctx.lineTo(p.x + p.tilt, p.y + p.tilt + p.r);
+      ctx.stroke();
+      
+      // Hapus partikel jika sudah lewat dari layar bawah
+      if (p.y > canvas.height + 20) {
+        particles.splice(index, 1);
+      }
+    });
+  }
+  animateConfetti(); // Mulai loop animasi
+
+  // Mengacak urutan array
+  function shuffle(array) {
+    return array.sort(() => Math.random() - 0.5);
+  }
+
+  // Memulai gim
+  async function startGame() {
+    await initAudio(); // Inisialisasi audio wajib dari interaksi user
+    
+    // Mulai Musik Latar jika belum dimainkan
+    if (!isMusicPlaying && bgMusic) {
+       bgMusic.volume = 0.25; // Mengatur volume agak kecil agar efek suara gim tetap terdengar jelas
+       bgMusic.play().then(() => {
+          isMusicPlaying = true;
+          bgmToggleBtn.style.display = 'block'; // Tampilkan tombol kontrol musik
+          bgmToggleBtn.innerText = '🔊';
+       }).catch(e => console.log("Pemutaran audio tertunda oleh browser:", e));
+    }
+    
+    // Ambil 10 soal secara acak
+    questions = shuffle([...allQuestions]).slice(0, 10);
+    currentQuestionIndex = 0;
+    score = 0;
+    isAnswering = false;
+    particles = []; // Bersihkan sisa confetti
+    
+    renderGame();
+  }
+
+  // Mengecek jawaban user
+  function checkAnswer(selectedSenseId, buttonId) {
+    if (isAnswering) return; // Cegah klik berkali-kali
+    isAnswering = true;
+    
+    const currentQuestion = questions[currentQuestionIndex];
+    const isCorrect = selectedSenseId === currentQuestion.answer;
+    const buttonElement = document.getElementById(buttonId);
+    
+    // Efek ditekan
+    buttonElement.classList.add('active-sim');
+    
+    if (isCorrect) {
+      score += 10;
+      buttonElement.classList.add('btn-correct', 'pop');
+      playCorrectSound();
+      
+      // Update skor di UI
+      const scoreDisplay = document.getElementById('score-display');
+      if(scoreDisplay) scoreDisplay.innerText = score;
+      
+      createMiniConfetti();
+      
+      setTimeout(() => {
+        buttonElement.classList.remove('active-sim');
+        nextQuestion();
+      }, 1500); // Lanjut soal setelah 1.5 detik
+      
+    } else {
+      buttonElement.classList.add('btn-wrong', 'shake');
+      playWrongSound();
+      
+      // Tunjukkan jawaban yang benar
+      const correctBtn = document.getElementById(`btn-${currentQuestion.answer}`);
+      if(correctBtn) {
+        correctBtn.classList.add('btn-correct', 'pop');
+      }
+      
+      setTimeout(() => {
+        buttonElement.classList.remove('active-sim');
+        nextQuestion();
+      }, 2500); // Lanjut soal setelah 2.5 detik (memberi waktu membaca)
+    }
+  }
+
+  function nextQuestion() {
+    currentQuestionIndex++;
+    if (currentQuestionIndex < questions.length) {
+      renderGame();
+    } else {
+      renderResult();
+    }
+  }
+
+  const appElement = document.getElementById('app');
+
+  // Menampilkan Layar Beranda
+  function renderIntro() {
+    appElement.innerHTML = `
+      <div class="text-center space-y-6 bounce-in">
+        <div class="flex justify-center mb-2">
+          <div class="w-28 h-28 bg-gradient-to-tr from-yellow-300 to-yellow-100 rounded-full flex items-center justify-center shadow-lg border-4 border-white pop">
+             <span class="text-6xl">🧒</span> 
+          </div>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 drop-shadow-sm leading-tight">Halo Teman-Teman!</h1>
+        <p class="text-lg md:text-xl text-gray-600 font-bold leading-relaxed">Ayo kita main tebak-tebakan <br><span class="text-pink-500 text-3xl md:text-4xl mt-2 inline-block font-black tracking-wide">Panca Indera</span></p>
+        
+        <div class="flex justify-center gap-2 text-4xl md:text-5xl my-6 bg-slate-50 p-4 rounded-3xl shadow-inner border-2 border-gray-100">
+          👀 👃 👂 👅 ✋
+        </div>
+        
+        <button onclick="startGame()" class="btn-3d w-full py-5 bg-gradient-to-r from-green-400 to-blue-500 text-white text-2xl font-black rounded-2xl cursor-pointer">
+          ▶️ Main Sekarang!
+        </button>
+      </div>
+    `;
+  }
+
+  // Menampilkan Layar Permainan
+  function renderGame() {
+    const q = questions[currentQuestionIndex];
+    isAnswering = false; // Reset state
+    
+    // Menyiapkan HTML untuk 5 tombol panca indera
+    const optionsHTML = senses.map(sense => `
+      <button id="btn-${sense.id}" onclick="checkAnswer('${sense.id}', 'btn-${sense.id}')" class="btn-3d flex-1 min-w-[30%] sm:min-w-[25%] flex flex-col items-center justify-center p-3 sm:p-4 bg-white border-4 border-gray-200 rounded-2xl hover:bg-blue-50 cursor-pointer select-none">
+        <span class="text-5xl mb-2 drop-shadow-sm">${sense.emoji}</span>
+        <span class="font-extrabold text-slate-700 text-sm sm:text-base text-center leading-tight">${sense.name}<br><span class="text-xs font-bold text-slate-400">(${sense.action})</span></span>
+      </button>
+    `).join('');
+
+    appElement.innerHTML = `
+      <div class="flex flex-col h-full">
+        <!-- Header: Soal & Skor -->
+        <div class="flex justify-between items-center mb-5">
+          <div class="bg-blue-100 text-blue-700 px-4 py-2 rounded-2xl font-black shadow-sm text-sm sm:text-base">Soal: ${currentQuestionIndex + 1} / 10</div>
+          <div class="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-2xl font-black flex items-center gap-1 shadow-sm text-sm sm:text-base">⭐ Skor: <span id="score-display">${score}</span></div>
+        </div>
+        
+        <!-- Progress Bar (Bilah Kemajuan) -->
+        <div class="w-full bg-slate-100 rounded-full h-4 mb-6 shadow-inner overflow-hidden border border-slate-200">
+          <div class="bg-gradient-to-r from-pink-400 via-purple-400 to-blue-400 h-full rounded-full transition-all duration-500 ease-out" style="width: ${((currentQuestionIndex) / 10) * 100}%"></div>
+        </div>
+        
+        <!-- Area Pertanyaan -->
+        <div class="text-center mb-8 flex-1 flex flex-col justify-center bounce-in">
+          <div id="question-emoji" class="text-8xl md:text-[10rem] mb-4 drop-shadow-xl select-none filter hover:brightness-110 transition-all">${q.emoji}</div>
+          <div class="text-2xl md:text-3xl font-black text-slate-800 leading-tight mb-3">${q.name}</div>
+          <div>
+            <span class="text-sm md:text-base text-purple-600 mt-2 font-black bg-purple-100 inline-block px-5 py-2 rounded-full shadow-sm border border-purple-200">Pakai indera apa ya? 🤔</span>
+          </div>
+        </div>
+        
+        <!-- Area Pilihan Jawaban -->
+        <div class="flex flex-wrap justify-center gap-3 md:gap-4 mt-auto">
+          ${optionsHTML}
+        </div>
+      </div>
+    `;
+  }
+
+  // Menampilkan Layar Hasil / Selesai
+  function renderResult() {
+    let feedback = "";
+    if (score === 100) feedback = "Sempurna! Kamu Hebat Sekali! 🌟";
+    else if (score >= 80) feedback = "Wah, Kamu Sangat Pintar! 👍";
+    else if (score >= 50) feedback = "Bagus! Terus Belajar Ya! 💪";
+    else feedback = "Jangan Menyerah, Ayo Coba Lagi! 🤗";
+
+    appElement.innerHTML = `
+      <div class="text-center space-y-6 bounce-in">
+        <h2 class="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500 pb-2">Horeee Selesai!</h2>
+        <div class="text-8xl animate-bounce mt-4 mb-2 drop-shadow-xl">🏆</div>
+        
+        <div class="bg-slate-50 p-6 rounded-3xl border-4 border-slate-100 shadow-inner my-6">
+           <p class="text-xl md:text-2xl font-bold text-slate-500 mb-2">Total Skor Kamu:</p>
+           <div class="text-7xl md:text-8xl font-black text-yellow-400 drop-shadow-md tracking-tighter">${score}</div>
+        </div>
+        
+        <p class="text-xl md:text-2xl text-green-600 font-black px-4 leading-relaxed">${feedback}</p>
+        
+        <button onclick="startGame()" class="btn-3d w-full py-5 mt-4 bg-gradient-to-r from-blue-500 to-purple-500 text-white text-2xl font-black rounded-2xl cursor-pointer">
+          🔄 Main Lagi Yuk!
+        </button>
+      </div>
+    `;
+    
+    // Mainkan suara kemenangan dan confetti jika skor cukup baik
+    if (score >= 50) {
+      playWinSound();
+      createBigConfetti();
+    } else {
+      // Mainkan suara standar jika skor rendah
+      if(synth) {
+         synth.triggerAttackRelease("C5", "4n", Tone.now());
+      }
+    }
+  }
+
+  // Memuat layar beranda saat website pertama kali dibuka
+  window.onload = () => {
+    renderIntro();
+  };
+</script>
+</body>
+</html>
